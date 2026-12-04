@@ -1,5 +1,5 @@
 %%Alice Henman%%
-%%Evolutionary Branching with facilitation - Figure 1%%
+%%Evolutionary Branching paper - Figure 1%%
 
 %%Default graphing layout from Denis
 set(0,'defaultTextFontName', 'Arial');

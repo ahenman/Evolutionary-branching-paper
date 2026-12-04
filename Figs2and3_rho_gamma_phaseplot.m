@@ -1,6 +1,5 @@
 %%Alice Henman%%
-%%Evolutionary Branching in Models for Symmetric and Asymmetric
-%%Competition%%
+%%Evolutionary Branching paper - Figure 2 and 3 phase plot%
 
 %%Default graphing layout from Denis
 set(0,'defaultTextFontName', 'Arial');
@@ -167,22 +166,18 @@ for i = 1:height
             H(i,j)=0;
         else
             sx12 = @(Z) sx12_fun(Z,rho,gamma,C1);
-            delta = deltam_exact(rho,gamma);
+            delta = deltam_exact(rho,gamma);%(z2-z1)/sigma for symmetric branches
             %symmetric solutions for z1=a, z2=b
             a=-delta/2;
             b=delta/2;
             H(i,j)=1;%always 1 for gamma==0, always at least 1 in general
             if gamma>0 && rho>0 %rho=0: K is flat, so shifted copies of the symmetric solution all count as one
                 Z1=[a,b];
-                %Z2=[b,a];
-                %detJ = dS1dz1(Z1,rho,gamma,C1).*dS1dz1(Z2,rho,gamma,C1)-dS1dz2(Z1,rho,gamma,C1).*dS1dz2(Z2,rho,gamma,C1);
                 detJ = dS1dz1(Z1,rho,gamma,C1).^2-dS1dz2(Z1,rho,gamma,C1).^2;%we know these are equivalent from appendix
-                %tr = dS1dz1(Z1,rho,gamma,C1)+dS1dz1(Z2,rho,gamma,C1);
                 tr = dS1dz1(Z1,rho,gamma,C1);
                 if detJ>0 && tr<0 %if convergent, z1=a,z2=b
                     F1yy = ddfdy(Z1,rho,gamma,C1);
-                    %F2yy = ddfdy(Z2,rho,gamma,C1);
-                    if F1yy<0 %&& F2yy<0 %for symmetric branching event these are the same
+                    if F1yy<0 %&& F2yy<0 %F1yy=F2yy %if stable
                         H(i,j)=2;
                     end
                 else %if not convergent
@@ -207,7 +202,7 @@ for i = 1:height
                                 Z2=[d,c];
                                 F1yy = ddfdy(Z1,rho,gamma,C1);
                                 F2yy = ddfdy(Z2,rho,gamma,C1);
-                                if F1yy<0 && F2yy<0
+                                if F1yy<0 && F2yy<0 %If stable
                                     H(i,j)=4;
                                 end
                                 solfound=true;
@@ -223,9 +218,15 @@ for i = 1:height
         end
     end
 end
+%H=0: no branching
+%H=1: unstable symmetric sc
+%H=2: stable symmetric sc (turns out there aren't any)
+%H=3: unstable asymmetric sc
+%H=4: stable asymmetric sc
+
 %}
 
-%by finding if symmetric sc is convergent
+%Just tells us if the symmetric sc is convergent or not
 %{
 for i = 1:height
     fprintf("i=%d\n",i);
@@ -260,11 +261,14 @@ hold on;
 %colormap sky
 colormap([0.9,0.9,0.9;0.6 0.9 0.4; 1 0.9 0.5;0.4 0.8 0.1; 0.7 0.8 0.8])%grey no branch;light green sym branch;yellow stable sym;dark green asym;blue stable asym
 colorbar;
+%Plot points for Figure 3
+%{
 plot(0.1,1.5,'.',"MarkerSize",20);
 plot(0.4,1.75,'.',"MarkerSize",20);
 plot(0.75,2,'.',"MarkerSize",20);
 plot(0.2,0.7,'.',"MarkerSize",20);
 plot(0.6,0.5,'.',"MarkerSize",20);
+%}
 xlabel("\textsf{Strength of facilitation } ($\gamma$)",'Interpreter','latex');
 ylabel("$\rho=\frac{\sigma_\alpha^2}{\sigma_k^2}$",'Interpreter','latex');
-set(gca,'YDir','normal'); %makes axis look normal 
+set(gca,'YDir','normal'); %makes axis look normal

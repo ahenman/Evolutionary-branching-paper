@@ -1,5 +1,5 @@
 %%Alice Henman%%
-%%Evolutionary Branching Paper - Figure 6 i-v%%
+%%Evolutionary Branching Paper - Figure 3 i-v%%
 
 %%Default graphing layout from Denis
 set(0,'defaultTextFontName', 'Arial');
@@ -323,20 +323,22 @@ box on;
 keep=~isnan(X(end,:));
 finalx=X(end,keep);
 finalN=Nh(end,keep);
-[finalx,o] = sort(finalx(:))
+[finalx,o] = sort(finalx(:))%final trait values in system
 finalN = finalN(o);
 finalN = finalN(:);
-secgradn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)
-fityyn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)
+secgradn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)%0 at sc
+fityyn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)%ci
 
+%Remove "noisy" twin branches
 [finalx,finalN] = mergeClose(finalx,finalN,tol);
-finalx
-secgradn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)
-fityyn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)
+finalx                                        %final branches in system
+secgradn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)%0 at sc
+fityyn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)  %ci
 
+%Solve to find singular coalition
 opts = optimset('Display','off', 'TolX',1e-12, 'TolFun',1e-12, 'MaxIter',20000, 'MaxFunEvals',100000);
 sx = @(X) sxn_fun(X, r, sigma, gamma, C1, C2, sigma1,sigma2, x0);
-S=fsolve(sx,finalx,opts)
-secgradn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)
-fityyn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)
+S=fsolve(sx,finalx,opts)                                    %final sc
+secgradn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)%0 at sc
+fityyn(r,sigma,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)  %ci
 %}
