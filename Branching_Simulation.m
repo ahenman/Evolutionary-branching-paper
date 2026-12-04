@@ -80,13 +80,13 @@ end
 C1 = 1;%2.5;%5*rand;
 C2 = 0;%2;%C1*rand;
 rho=0.5;
-sigma = 0.5*sqrt(rho);%sqrt(1.5/4.5);%A=(1+2gamma)/sigma^2=4.5>4
+sigma = sqrt(rho)*0.5;%sqrt(1.5/4.5);%A=(1+2gamma)/sigma^2=4.5>4
 sigma1 = 0.5;%sqrt(0.27/(1+2gamma))%sqrt(0.5/(1+2gamma))
 sigma2 = 0.35;%sigma1*sqrt(C2/C1)*rand; % condition for there to be 2 humps
 x0 = 1.5;%10;%1+5*rand;
 beta=0;
 gamma=0.6;
-r=0.5;
+r=1;
 m=0.01; %max size of mutation
 epsM = 1e-6; %fraction of population that mutates
 xinitial=1; %initial resident trait value
@@ -115,6 +115,32 @@ function Nn = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma)
     Nn = A\Kvec; %finds vector N=[N1;N2;...Nn] by solving K=AN
     if ~all(isfinite(Nn)) %A singular to working precision (e.g. a tight cluster of branches)
         Nn = lsqminnorm(A,Kvec); %smallest solution of A*N=K, shares density within the cluster
+    end
+end
+
+%this method ensures the branch removed was the correct choice
+%(one negative N means the eqm system is wrong not just that it should be removed)
+function [Nnew,traits] = Npos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,fn)
+    removed = []; %traits of branches removed this step
+    for pass = 1:50 %cap on passes, in case near-twins flip back and forth
+        while any(Nnew<=0) %checks if any branches died
+            [~,w] = min(Nnew);              %remove only the most negative branch,
+            removed = [removed; traits(w)]; %others may survive once it's gone
+            traits(w) = [];
+            Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
+        end
+        if isempty(removed), break; end
+        fitBack = arrayfun(@(z) fn(Nnew,z,traits), removed); %could a removed branch grow back?
+        [fbest,w] = max(fitBack);
+        if fbest <= 1e-6, break; end        %no (ignoring rounding-level twin cases)
+        traits = [traits; removed(w)];      %yes: put it back and re-solve
+        removed(w) = [];
+        Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);
+    end
+    while any(Nnew<=0) %checks if any branches died
+        [~,w] = min(Nnew);              %remove only the most negative branch,
+        traits(w) = [];
+        Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
     end
 end
 %% Invasion fitness
@@ -193,9 +219,9 @@ end
 
 %{
 numberofrealisations = 5;%12; % number of sample paths
-T = 2000; % end time for simulation
-m=0.01;
-xinitial = 1; %initial resident trait value
+T = 500; % end time for simulation
+m=0.02;
+xinitial = 0.5; %initial resident trait value
 % matrix to hold trait value at each timestep, for each realisation
 xplot = zeros(T+1,numberofrealisations);
 Nplot = zeros(T+1,numberofrealisations);
@@ -421,16 +447,18 @@ box on
 %% Numerical Simulation (up to n branches)
 %
 numberofrealisations = 1; % number of sample paths
-T = 1e8; % end time for simulation
+T = 1e9; % end time for simulation
 % matrix to hold trait values at each timestep, for each realisation for
 % each branch
 traitHistories = cell(numberofrealisations,1);%starts  with 1 for 1 branch
 densityHistories = cell(numberofrealisations,1);
 timeHistories = cell(numberofrealisations,1);
-ws = warning('off','MATLAB:nearlySingularMatrix');%to stop flooding command window
-numberofpoints = min(T,1e3);%5;%
+warning('off','MATLAB:nearlySingularMatrix');%to stop flooding command window
+warning('off','MATLAB:singularMatrix');
+numberofpoints = min(T,3e3);%5;%
 stride = max(1,floor((T+1)/numberofpoints)); %plot at most ~50000 time points
 numberofrows = floor(T/stride) + 1;
+%{
 for i = 1:numberofrealisations %Run numberofrealisations simulations
     traits=xinitial; %vector column of all current traits
     Nlist=N1(xinitial); %vector column of all current densities
@@ -458,37 +486,17 @@ for i = 1:numberofrealisations %Run numberofrealisations simulations
             swappedtrait = traits;
             swappedtrait(k) = y; %replaces x with y
             Nswapped = Nn(swappedtrait,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);
+            %find what actually survives if y replaces x
+            [Nswapped,swappedtrait]=Npos(Nswapped,swappedtrait,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,fn);
             if fn(Nswapped,x,swappedtrait)>0 %if x has +ve f when mutant is resident
                 %we have mutual invasibility, add y to list of branches
                 traits = [traits;y];
+                Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
+                [Nnew,traits]=Npos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,fn);
                 branch = numel(traits);
                 if branch > size(xplot,2) %only add a column if needed, don't wipe an existing one
                     xplot(:,branch)=nan;
                     Nplot(:,branch)=nan;
-                end
-                Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
-                %this method ensures the branch removed was the correct choice
-                %(one negative N means the eqm system is wrong not just that it should be removed)
-                removed = []; %traits of branches removed this step
-                for pass = 1:50 %cap on passes, in case near-twins flip back and forth
-                    while any(Nnew<=0) %checks if any branches died
-                        [~,w] = min(Nnew);              %remove only the most negative branch,
-                        removed = [removed; traits(w)]; %others may survive once it's gone
-                        traits(w) = [];
-                        Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
-                    end
-                    if isempty(removed), break; end
-                    fitBack = arrayfun(@(z) fn(Nnew,z,traits), removed); %could a removed branch grow back?
-                    [fbest,w] = max(fitBack);
-                    if fbest <= 1e-6, break; end        %no (ignoring rounding-level twin cases)
-                    traits = [traits; removed(w)];      %yes: put it back and re-solve
-                    removed(w) = [];
-                    Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);
-                end
-                while any(Nnew<=0) %checks if any branches died
-                    [~,w] = min(Nnew);              %remove only the most negative branch,
-                    traits(w) = [];
-                    Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
                 end
             else %not mutual invasibility
                 traits = swappedtrait;%y replaces x
@@ -517,7 +525,62 @@ for i = 1:numberofrealisations %Run numberofrealisations simulations
     densityHistories{i} = Nplot(1:j,:);
     timeHistories{i} = timeplot(1:j);
 end
+%}
+for i = 1:numberofrealisations %Run numberofrealisations simulations
+    traits=xinitial; %vector column of all current traits
+    Nlist=N1(xinitial); %vector column of all current densities
+    Nnew=Nlist; %initial density
+    time=0;
+    j=1;
+    branch = 1; %initially 1 branch only
+    
+    %list of all traits and densities for all time
+    xplot = nan(numberofrows,1); %xplot(1,1)=trait value of branch 1 at time 0
+    Nplot = nan(numberofrows,1); %Nplot(T,5)=trait value of branch 5 at time T-1
+    %keeps track of time each trait/density held at
+    timeplot = nan(numberofrows,1);
 
+    xplot(j,1)=traits;       %To keep track of trait values at "time" j
+    Nplot(j,1)=Nlist;       %To keep track of population densities at "time" j
+    timeplot(j)=time;    %To keep track of time that trait x is obtained
+    
+    while time<T        %goes until specified time T
+        %only runs for the trait value sufficiently far from x*
+        k = find(rand<=cumsum(Nlist./sum(Nlist)),1);%adds each density to fraction until it passes rand, this is the branch that mutates
+        x=traits(k);
+        y = x+m*(2*rand-1);
+        if fn(Nlist,y,traits)>0
+            traits = [traits;y];
+            Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
+            [Nnew,traits]=Npos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,fn);
+            branch = numel(traits);
+            if branch > size(xplot,2) %only add a column if needed, don't wipe an existing one
+                xplot(:,branch)=nan;
+                Nplot(:,branch)=nan;
+            end
+            Nlist = Nnew;
+        end
+        time=time+1;%update timestep
+        if mod(time,500000)==0, fprintf('\n %.3f',100*time/T); end %progress every 5000 steps
+        %update matrices (reduces points being stored)
+        if mod(time,stride)==0
+            j=j+1;
+            xplot(j,:)=nan;
+            Nplot(j,:)=nan;
+            branch=numel(traits);
+            for b=1:branch
+                xplot(j,b)=traits(b);
+                Nplot(j,b) = Nlist(b);
+            end
+            timeplot(j)=time;
+        end
+        
+    end
+    traitHistories{i} = xplot(1:j,:);
+    densityHistories{i} = Nplot(1:j,:);
+    timeHistories{i} = timeplot(1:j);
+end
+%}
 %Plotting
 
 tol=0.01;
@@ -556,7 +619,7 @@ colormap("turbo");
 cb=colorbar;
 cb.Label.String = "log_{10}(Density)";
 %cb.Label.String = "log(Density/K)";
-%}
+%
 %{
 for i=1:numberofrealisations
     traitHistory = traitHistories{i};
@@ -1025,38 +1088,90 @@ function [remainingTraits,remainingDensities] = ...
 end
 %}
 
-%% Branching video
+%% Branching video n=2
 %{
- vidfile = VideoWriter('testmovie.mp4(1)','MPEG-4');
+ vidfile = VideoWriter('testmovie.mp4(2)','MPEG-4');
  vidfile.FrameRate=40;
  open(vidfile);
  f=figure;
- for j = 1:T-3 %because I plot 3 steps at a time
+ step=2;
+ for j = 1:step:T-step %because I plot 3 steps at a time
     f.Name = ['Simulation time: t = ', num2str((j-1))];
     %Plotting
     hold on;
     for i=1:numberofrealisations
-        h=stairs(timeplot([j:j+3],i),xplot([j:j+3],i),'Color',C(mod(i,7)+1,:));
-        k=stairs(timeplot([j:j+3],i),xbplot([j:j+3],i),'Color',C(mod(i,7)+1,:));
+        h=stairs(timeplot([j:j+step],i),xplot([j:j+step],i),'Color',C(mod(i,7)+1,:));
+        k=stairs(timeplot([j:j+step],i),xbplot([j:j+step],i),'Color',C(mod(i,7)+1,:));
         set(h,'Linewidth',2);
         set(k,'Linewidth',2);
     end
     hold on;
-    hx1=plot([0,T],x1*ones(1,2),'k-',LineWidth=2);
-    hx2=plot([0,T],x2*ones(1,2),'r-.',LineWidth=2);
-    hx3=plot([0,T],x3*ones(1,2),'b--',LineWidth=2);
+    hx1=yline(x1,'--',LineWidth=2);
+    %hx2=plot([0,T],x2*ones(1,2),'r-.',LineWidth=2);
+    %hx3=plot([0,T],x3*ones(1,2),'b--',LineWidth=2);
     legend(Location="southeast")
     %legend([hx2 hx1 hx3], {sprintf('x_0+x_1 = %.2f', x2), sprintf('x_0 = %.2f', x1), sprintf('x_0-x_1 = %.2f', x3)});
-    legend([hx1 hx3], {sprintf('x_0   = repeller'), sprintf('x_0-x_1 = branch point')});
+    %legend([hx1 hx3], {sprintf('x_0   = repeller'), sprintf('x_0-x_1 = branch point')});
+    legend(hx1, sprintf('x*'));
     xlabel('time','FontSize',25);
     ylabel('Trait value','FontSize',25);
     axis([0 T 0 x0+1]);
-    set(gca,'linewidth',1.5);
+    %set(gca,'linewidth',1.5);
     set(gca,'FontSize',20);
     grid on;
     axis square;
-    writeVideo(vidfile, getframe(gcf));%takes screenshot of the 3 new steps
-    each time
+    writeVideo(vidfile, getframe(gcf));%takes screenshot of the 3 new steps each time
  end
+close(vidfile)
+%}
+
+%% Branching video
+%{
+ vidfile = VideoWriter('testmovie(5).mp4','MPEG-4');
+ vidfile.FrameRate=40;
+ nFrames = 600;
+
+P = cell(numberofrealisations,1);
+for i = 1:numberofrealisations
+    X = traitHistories{i}; Nh = densityHistories{i}; t = timeHistories{i};
+    tp = nan(numel(X),1); xp = tp; np = tp; c = 0;
+    for j = 1:size(X,1)
+        keep = ~isnan(X(j,:));
+        if isnan(t(j)) || ~any(keep), continue, end
+        [xc,Nc] = mergeClose(X(j,keep),Nh(j,keep),tol);
+        n = numel(xc);
+        tp(c+1:c+n) = t(j); xp(c+1:c+n) = xc; np(c+1:c+n) = Nc; c = c+n;
+    end
+    P{i} = [tp(1:c), xp(1:c), log10(np(1:c))];   % columns: time, trait, log10 density
+end
+allP = vertcat(P{:});
+tEnd = max(allP(:,1));
+
+ f=figure;
+ ax=axes(f);
+ hold(ax,'on');
+ colormap(ax,"turbo"); clim(ax,[min(allP(:,3)) max(allP(:,3))]);
+ cb = colorbar(ax); cb.Label.String = "log_{10}(Density)";
+ hx1=yline(ax,x0,'--',LineWidth=2);
+ legend(hx1, sprintf('x*'),Location="northwest", AutoUpdate="off");
+ xlabel(ax,'time','FontSize',25);
+ ylabel(ax,'Trait value','FontSize',25);
+ %axis(ax,[0 tEnd floor(min(allP(:,2))) ceil(max(allP(:,2)))]); 
+ set(ax,'FontSize',20); grid(ax,'on'); axis(ax,'square');
+ h = gobjects(numberofrealisations,1);
+ for i = 1:numberofrealisations
+    h(i) = scatter(ax,nan,nan,25,nan,"filled");    % empty for now, filled in each frame
+ end
+
+ open(vidfile);
+ for tf = linspace(tEnd/nFrames, tEnd, nFrames)
+    for i = 1:numberofrealisations
+        s = P{i}(:,1) <= tf;
+        set(h(i),'XData',P{i}(s,1),'YData',P{i}(s,2),'CData',P{i}(s,3));
+    end
+    f.Name = ['Simulation time: t = ', num2str((tf-1))];
+    drawnow;
+    writeVideo(vidfile,getframe(f));
+end
 close(vidfile)
 %}
