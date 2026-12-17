@@ -20,9 +20,18 @@ C2 = 0;%2;
 sigma1 = 0.5;%0.5;%sqrt(0.5/(1+2gamma))
 sigma2 = 0.15;%0.35;%
 x0 = 1.5;
-sigma = 0.5; %0.25;%width
+rh0=1.5;
+sigma = sqrt(rho)*0.5;%sigma1*sqrt(rho); %0.25;%width
 beta0 = 0;   %symmetrical
-gamma = 0.5;
+gamma = 1;
+gamma2=0.1;
+%alphab
+c=0.2;
+l=max(1,sqrt(2*c*sigma^2/((1+2*gamma)*(1+c))+0.1)); %needs l^2>2*c*sigma^2/((1+2*gamma)*(1+c)) for sigmab to be what it is below
+sigmab = sqrt((1+2*gamma2)*l^2*sigma^2/((1+2*gamma)*l^2*(1+c)-2*c*sigma^2));
+%vp = (sigmab^2+4*gamma*sigmab^2-gamma*l^2+sqrt((sigmab^2+gamma*l^2)^2+16*gamma^2*sigmab^4))/(2*gamma)
+%c<(1+v/l^2)(v*gamma/sigmab^2-1)exp(-v/(2*sigmab^2) for alpha to go negative
+alphchoice = 1;%0 for MH, 1 for bounded
 
 %% (Mexican hat) Wavelet Competition function
 
@@ -34,26 +43,26 @@ sigma0 = 0.5;
 beta1 = 1.5; %asymmetric
 
 function alpha=alpha(x,y,sigma,beta,gamma)
-    alpha = exp(sigma.^2.*beta.^2/2).* ...
-(1-gamma*((x-y+sigma.^2.*beta)./sigma).^2).*exp(-(x-y+sigma.^2.*beta).^2./(2*sigma.^2));
+alpha = exp(sigma.^2.*beta.^2/2).* ...
+    (1-gamma*((x-y+sigma.^2.*beta)./sigma).^2).*exp(-(x-y+sigma.^2.*beta).^2./(2*sigma.^2));
 end
 %The beta parameter can add asymmetry to the competition
 %but I'm just keeping it as beta=0 for now
 
 %dalpha(x-y)/dx, dalpha(y,x,...) = dalpha(y-x)/dy = -dalpha(y-x)/dx
 function dalpha=dalpha(x,y,sigma,beta,gamma)
-    dalpha = exp(sigma.^2.*beta.^2/2).* ...
-(-1-2*gamma+gamma*((x-y+sigma.^2.*beta)./sigma).^2).*exp(-(x-y+sigma.^2.*beta).^2./(2*sigma.^2)).*(x-y+sigma.^2.*beta)./sigma.^2;
+dalpha = exp(sigma.^2.*beta.^2/2).* ...
+    (-1-2*gamma+gamma*((x-y+sigma.^2.*beta)./sigma).^2).*exp(-(x-y+sigma.^2.*beta).^2./(2*sigma.^2)).*(x-y+sigma.^2.*beta)./sigma.^2;
 end
 %d^2alpha(x-y)/dx^2, ddalpha(y,x,...) = d^2alpha(y-x)/dy^2
 function ddalpha=ddalpha(x,y,sigma,beta,gamma)
 z = (x-y+sigma^2*beta);
-    ddalpha = exp(sigma.^2.*beta.^2/2-z.^2./(2*sigma.^2)).* ...
-(-1-2*gamma+(z./sigma).^2.*(1+5*gamma-gamma*(z./sigma).^2))./sigma.^2;
+ddalpha = exp(sigma.^2.*beta.^2/2-z.^2./(2*sigma.^2)).* ...
+    (-1-2*gamma+(z./sigma).^2.*(1+5*gamma-gamma*(z./sigma).^2))./sigma.^2;
 end
 
 %z=x-y
-%
+%{
 figure;
 %Plots of competition for 2 different widths
 plot(z,alpha(z,0,sigma,beta0,0),'DisplayName', '$\gamma$ = 0', ...
@@ -69,6 +78,63 @@ plot(z,alpha(z,0,sigma,beta0,1),'DisplayName', '$\gamma$ = 1', ...
     "LineWidth",2);
 xlabel('Difference in trait value (x-y)');
 ylabel('Strength of competition α(x − y)');
+grid on;
+ax=gca;
+ax.FontSize = 20;
+legend(FontSize=20,Interpreter="latex");
+legend('boxoff');
+axis square;
+%}
+%% Bounded facilitation Competition function
+
+% z represents x-y
+z=linspace(-2,2,500);
+
+%parameters
+sigma0 = 0.5;
+beta1 = 1.5; %asymmetric
+
+function alphab=alphab(x,y,sigma,c,l,gamma)
+z=x-y;
+alphab = (alpha(x,y,sigma,0,gamma)+c./(1+z.^2./l.^2))./(1+c);
+end
+
+%dalphab(x-y)/dx, dalphab(y,x,...) = dalphab(y-x)/dy = -dalphab(y-x)/dx
+function dalphab=dalphab(x,y,sigma,c,l,gamma)
+z=x-y;
+dalphab = (dalpha(x,y,sigma,0,gamma)-2*c*z./(l+z.^2./l).^2)./(1+c);
+end
+%d^2alpha(x-y)/dx^2, ddalpha(y,x,...) = d^2alpha(y-x)/dy^2
+function ddalphab=ddalphab(x,y,sigma,c,l,gamma)
+z = x-y;
+ddalphab = (ddalpha(x,y,sigma,0,gamma)+2*c./(l+z.^2./l).^2.*(4*z.^2./(l^2+z.^2)-1))./(1+c);
+end
+
+alphabfun = @(u) alphab(u,0,sigmab,c,l,gamma);
+dalphabfun = @(u) dalphab(u,0,sigmab,c,l,gamma);
+
+u0=roots(chebfun(alphabfun,[1e-6 10]))%range between which there is facilitation
+u1=roots(chebfun(dalphabfun,u0.'))%point where the facilitation is a minimum
+
+%z=x-y
+%
+figure;
+%Plots of competition for 2 different widths
+plot(z,alphab(z,0,sigmab,c,l,gamma),'DisplayName', '$c$ = 0.2, $l$ = 1', ...
+    "LineWidth",2);
+%{
+hold on;
+plot(z,alphab(z,0,sigmab,1,l,1),'DisplayName', '$c$ = 1, $l$ = 1', ...
+    "LineWidth",2);
+plot(z,alphab(z,0,sigmab,c,l,1),'DisplayName', '$c$ = 0.2, $l$ = 1', ...
+    "LineWidth",2);
+plot(z,alphab(z,0,sigmab,c,0.5,1),'DisplayName', '$c$ = 0.2, $l$ = 0.5', ...
+    "LineWidth",2);
+%plot(z,alphab(z,0,sigmab,c,l,1),'DisplayName', '$c$ = 0.2, $l$ = 1', ...
+%    "LineWidth",2);
+%}
+xlabel('Difference in trait value (x-y)');
+ylabel('Strength of competition αb(x − y)');
 grid on;
 ax=gca;
 ax.FontSize = 20;
@@ -162,8 +228,13 @@ legend([h1,h2,h3], {sprintf('x_0 = %.2f', x0) sprintf('x_0+x_1 = %.2f', x2) spri
 
 %Invasion fitness
 %for bimodal K
-f = @(x,y) r*(1-alpha(y,x,sigma,beta0,gamma).*K(C1,C2,sigma1,sigma2,x0,x) ...
-    ./(alpha(0,0,sigma,beta0,gamma).*K(C1,C2,sigma1,sigma2,x0,y)));
+if alphchoice == 0
+    f = @(x,y) r*(1-alpha(y,x,sigma,beta0,gamma).*K(C1,C2,sigma1,sigma2,x0,x) ...
+        ./(alpha(0,0,sigma,beta0,gamma).*K(C1,C2,sigma1,sigma2,x0,y)));
+elseif alphchoice ==1
+    f = @(x,y) r*(1-alphab(y,x,sigmab,c,l,gamma).*K(C1,C2,sigma1,sigma2,x0,x) ...
+        ./(alphab(0,0,sigmab,c,l,gamma).*K(C1,C2,sigma1,sigma2,x0,y)));
+end
 
 y = linspace(xmin,xmax,500);
 [x,y] = meshgrid(y, y);
@@ -179,7 +250,7 @@ xlabel('$\textsf{Resident trait value}$ ($x$)','Interpreter','latex');
 ylabel('$\textsf{Mutant trait value}$ ($y$)','Interpreter','latex');
 %title(['PIP for σ_{α} = ',num2str(sigma)],'Interpreter','tex');
 %title('PIP for Gaussian α(z)');
-title('PIP for Mexican hat α(z)');
+%title('PIP for Mexican hat α(z)');
 xline(x0,'--',DisplayName=sprintf('x* = x_0'));
 %{
 h1=plot(x0*ones(1,2),[y(1),y(end)],'k-');
@@ -277,9 +348,37 @@ function secgrad2 = secgrad2(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,x1,x2)
         dK(C1,C2,sigma1,sigma2,x0,x2).*(alpha(x2,x1,sigma,beta,gamma).*N(x1,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,x2)+ ...
         alpha(0,0,sigma,beta,gamma).*N(x2,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,x1))./K(C1,C2,sigma1,sigma2,x0,x2).^2);
 end
+%% bounded facilitation kernel
+%The equilibrium pop density of resident with trait x1, swap x1 and x2 to
+%get pop dens of resident with trait x2
+function N = Nb(x1,C1,C2,sigma1,sigma2,x0,sigma,c,l,gamma,x2)
+N = (K(C1,C2,sigma1,sigma2,x0,x1).*alphab(0,0,sigma,c,l,gamma)- ...
+    K(C1,C2,sigma1,sigma2,x0,x2).*alphab(x1,x2,sigma,c,l,gamma))./( ...
+    alphab(0,0,sigma,c,l,gamma).^2-alphab(x1,x2,sigma,c,l,gamma).*alphab(x2,x1,sigma,c,l,gamma));
+end
 
-sx1 = @(x1,x2) secgrad1(r,sigma,beta0,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
-sx2 = @(x1,x2) secgrad2(r,sigma,beta0,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
+%selection gradient for branch with resident x1
+function secgrad1 = secgradb1(r,sigma,c,l,gamma,C1,C2,sigma1,sigma2,x0,x1,x2)
+secgrad1 = r*(-(dalphab(0,0,sigma,c,l,gamma).*Nb(x1,C1,C2,sigma1,sigma2,x0,sigma,c,l,gamma,x2)+ ...
+    dalphab(x1,x2,sigma,c,l,gamma).*Nb(x2,C1,C2,sigma1,sigma2,x0,sigma,c,l,gamma,x1))./K(C1,C2,sigma1,sigma2,x0,x1)+ ...
+    dK(C1,C2,sigma1,sigma2,x0,x1).*(alphab(0,0,sigma,c,l,gamma).*Nb(x1,C1,C2,sigma1,sigma2,x0,sigma,c,l,gamma,x2)+ ...
+    alphab(x1,x2,sigma,c,l,gamma).*Nb(x2,C1,C2,sigma1,sigma2,x0,sigma,c,l,gamma,x1))./K(C1,C2,sigma1,sigma2,x0,x1).^2);
+end
+%selection gradient for branch with resident x2
+function secgrad2 = secgradb2(r,sigma,c,l,gamma,C1,C2,sigma1,sigma2,x0,x1,x2)
+secgrad2 = r*(-(dalphab(x2,x1,sigma,c,l,gamma).*Nb(x1,C1,C2,sigma1,sigma2,x0,sigma,c,l,gamma,x2)+ ...
+    dalphab(0,0,sigma,c,l,gamma).*Nb(x2,C1,C2,sigma1,sigma2,x0,sigma,c,l,gamma,x1))./K(C1,C2,sigma1,sigma2,x0,x2)+ ...
+    dK(C1,C2,sigma1,sigma2,x0,x2).*(alphab(x2,x1,sigma,c,l,gamma).*Nb(x1,C1,C2,sigma1,sigma2,x0,sigma,c,l,gamma,x2)+ ...
+    alphab(0,0,sigma,c,l,gamma).*Nb(x2,C1,C2,sigma1,sigma2,x0,sigma,c,l,gamma,x1))./K(C1,C2,sigma1,sigma2,x0,x2).^2);
+end
+
+if alphchoice == 0
+    sx1 = @(x1,x2) secgrad1(r,sigma,beta0,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
+    sx2 = @(x1,x2) secgrad2(r,sigma,beta0,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
+elseif alphchoice ==1
+    sx1 = @(x1,x2) secgradb1(r,sigmab,c,l,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
+    sx2 = @(x1,x2) secgradb2(r,sigmab,c,l,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
+end
 
 %% TEP
 
@@ -434,7 +533,7 @@ function S = sx12_fun(X,r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0)
 end
 
 %% Tests location and type of singular strategies
-%
+%{
 %guesses
 %for C1=2.5, C2=2, x0=1.5
 %for sigma1=0.5, sigma2=0.35, sigm=0.5

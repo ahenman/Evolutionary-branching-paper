@@ -50,6 +50,39 @@ z = (x-y+sigma^2*beta);
 (-1-2*gamma+(z./sigma).^2.*(1+5*gamma-gamma*(z./sigma).^2))./sigma.^2;
 end
 %}
+% Bounded facilitation Competition function
+function alphab=alphab(x,y,sigma,c,l)
+z=x-y;
+alphab = (alpha(x,y,sigma,0,1)+c./(1+z.^2./l.^2))./(1+c);
+end
+
+%dalphab(x-y)/dx, dalphab(y,x,...) = dalphab(y-x)/dy = -dalphab(y-x)/dx
+function dalphab=dalphab(x,y,sigma,c,l)
+z=x-y;
+dalphab = (dalpha(x,y,sigma,0,1)-2*c*z./(l+z.^2./l).^2)./(1+c);
+end
+%d^2alpha(x-y)/dx^2, ddalpha(y,x,...) = d^2alpha(y-x)/dy^2
+function ddalphab=ddalphab(x,y,sigma,c,l)
+z = x-y;
+ddalphab = (ddalpha(x,y,sigma,0,1)+2*c./(l+z.^2./l).^2.*(4*z.^2./(l^2+z.^2)-1))./(1+c);
+end
+%Pure Competition function with interior minimum
+function alpha=alphac(x,y,sigma,h,L)
+    z=x-y;
+    alpha = (G(sigma,0,z)+h.*G(sigma,0,z-L)+h.*G(sigma,0,z+L))./(1+2*h.*G(sigma,0,L));
+end
+
+%dalpha(x-y)/dx, dalpha(y,x,...) = dalpha(y-x)/dy = -dalpha(y-x)/dx
+function dalpha=dalphac(x,y,sigma,h,L)
+    z=x-y;
+    dalpha = -(z.*G(sigma,0,z)+h.*(z-L).*G(sigma,0,z-L)+h.*(z+L).*G(sigma,0,z+L))./(sigma.^2.*(1+2*h.*G(sigma,0,L)));
+end
+%d^2alpha(x-y)/dx^2, ddalpha(y,x,...) = d^2alpha(y-x)/dy^2
+function ddalpha=ddalphac(x,y,sigma,h,L)
+z=x-y;
+    ddalpha = -alphac(x,y,sigma,h,L)./sigma.^2+(z.^2.*G(sigma,0,z)+h.*(z-L).^2.*G(sigma,0,z-L)+h.*(z+L).^2.*G(sigma,0,z+L))./(sigma.^4.*(1+2*h.*G(sigma,0,L)));
+end
+
 %Gaussian centred on x0
 function Gauss=G(sigma,x0,x)
     Gauss = exp(-(x-x0).^2./(2*sigma^2));
@@ -80,21 +113,43 @@ end
 C1 = 1;%2.5;%5*rand;
 C2 = 0;%2;%C1*rand;
 rho=0.5;
+%1.5,1.75,2,0.7,0.5
 sigma = sqrt(rho)*0.5;%sqrt(1.5/4.5);%A=(1+2gamma)/sigma^2=4.5>4
 sigma1 = 0.5;%sqrt(0.27/(1+2gamma))%sqrt(0.5/(1+2gamma))
 sigma2 = 0.35;%sigma1*sqrt(C2/C1)*rand; % condition for there to be 2 humps
 x0 = 1.5;%10;%1+5*rand;
 beta=0;
 gamma=0.6;
-r=1;
+%0.1,0.4,0.75,0.2,0.6
+r=0.5;
 m=0.01; %max size of mutation
 epsM = 1e-6; %fraction of population that mutates
 xinitial=1; %initial resident trait value
 xmin=0;
 xmax=3;
+%alphab
+c=0.5;
+l=max(1,sqrt(2*c*sigma^2/(3*(1+c))+0.1)) %needs l^2>2*c*sigma^2/(3*(1+c))
+sigmab = sqrt(3*l^2*sigma^2/((1+2*gamma)*l^2*(1+c)-2*c*sigma^2));
+%l=sqrt(2*c*sigma^2*sigmab^2/(sigmab^2*(1+2*gamma)*(1+c)-3*sigma^2));
+%c=(3*sigma^2*l^2-sigmab^2*l^2*(1+2*gamma)/(sigmab^2*l^2*(1+2*gamma)-2*sigma^2*sigmab^2)
+%alphac
+h=0.5;
+p=4;
+sigmac=sqrt(sigma^2*(1-2*h*p^2*exp(-p^2/2)/(1+2*h*exp(-p^2/2)))/(1+2*gamma));
+L=p*sigmac;
+
+alphchoice = 1;%0 for MH, 1 for bounded, 2 for pure competition
+T = 1e4; % end time for simulation
+
+
+alphabfun = @(u) alphab(u,0,sigmab,c,l);
+dalphabfun = @(u) dalphab(u,0,sigmab,c,l);
+
+alphacfun = @(u) alphac(u,0,sigmac,h,L);
+dalphacfun = @(u) dalphac(u,0,sigmac,h,L);
 
 %% Equilibria
-N1 = @(x) K(C1,C2,sigma1,sigma2,x0,x)/alpha(0,0,sigma,beta,gamma); %1 resident equilibrium
 %equilibrium for 2 residents 
 %The equilibrium pop density of resident with trait x1, swap x1 and x2 to
 %get pop dens of resident with trait x2
@@ -103,7 +158,6 @@ function N = N(x1,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,x2)
         K(C1,C2,sigma1,sigma2,x0,x2).*alpha(x1,x2,sigma,beta,gamma))./( ...
         alpha(0,0,sigma,beta,gamma).^2-alpha(x1,x2,sigma,beta,gamma).*alpha(x2,x1,sigma,beta,gamma));
 end
-Nfun = @(x,xb) N(x,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,xb);
 
 %popdens vector for n traits, traits must be a column vector [x1;x2;...;xn]
 function Nn = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma)
@@ -116,6 +170,28 @@ function Nn = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma)
     if ~all(isfinite(Nn)) %A singular to working precision (e.g. a tight cluster of branches)
         Nn = lsqminnorm(A,Kvec); %smallest solution of A*N=K, shares density within the cluster
     end
+end
+function Nn = Nnb(traits,C1,C2,sigma1,sigma2,x0,sigma,c,l)
+
+A = alphab(traits,traits.',sigma,c,l);%vector Aij=alpha(xi-xj)
+Kvec = K(C1,C2,sigma1,sigma2,x0,traits);
+Kvec = Kvec(:);%turns Kvec into column vector
+
+Nn = A\Kvec; %finds vector N=[N1;N2;...Nn] by solving K=AN
+if ~all(isfinite(Nn)) %A singular to working precision (e.g. a tight cluster of branches)
+    Nn = lsqminnorm(A,Kvec); %smallest solution of A*N=K, shares density within the cluster
+end
+end
+function Nn = Nnc(traits,C1,C2,sigma1,sigma2,x0,sigma,h,L)
+
+A = alphac(traits,traits.',sigma,h,L);%vector Aij=alpha(xi-xj)
+Kvec = K(C1,C2,sigma1,sigma2,x0,traits);
+Kvec = Kvec(:);%turns Kvec into column vector
+
+Nn = A\Kvec; %finds vector N=[N1;N2;...Nn] by solving K=AN
+if ~all(isfinite(Nn)) %A singular to working precision (e.g. a tight cluster of branches)
+    Nn = lsqminnorm(A,Kvec); %smallest solution of A*N=K, shares density within the cluster
+end
 end
 
 %this method ensures the branch removed was the correct choice
@@ -143,16 +219,59 @@ function [Nnew,traits] = Npos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamm
         Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
     end
 end
+function [Nnew,traits] = Nbpos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,c,l,fn)
+removed = []; %traits of branches removed this step
+for pass = 1:50 %cap on passes, in case near-twins flip back and forth
+    while any(Nnew<=0) %checks if any branches died
+        [~,w] = min(Nnew);              %remove only the most negative branch,
+        removed = [removed; traits(w)]; %others may survive once it's gone
+        traits(w) = [];
+        Nnew = Nnb(traits,C1,C2,sigma1,sigma2,x0,sigma,c,l);%find new densities
+    end
+    if isempty(removed), break; end
+    fitBack = arrayfun(@(z) fn(Nnew,z,traits), removed); %could a removed branch grow back?
+    [fbest,w] = max(fitBack);
+    if fbest <= 1e-6, break; end        %no (ignoring rounding-level twin cases)
+    traits = [traits; removed(w)];      %yes: put it back and re-solve
+    removed(w) = [];
+    Nnew = Nnb(traits,C1,C2,sigma1,sigma2,x0,sigma,c,l);
+end
+while any(Nnew<=0) %checks if any branches died
+    [~,w] = min(Nnew);              %remove only the most negative branch,
+    traits(w) = [];
+    Nnew = Nnb(traits,C1,C2,sigma1,sigma2,x0,sigma,c,l);%find new densities
+end
+end
+function [Nnew,traits] = Ncpos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,h,L,fn)
+removed = []; %traits of branches removed this step
+for pass = 1:50 %cap on passes, in case near-twins flip back and forth
+    while any(Nnew<=0) %checks if any branches died
+        [~,w] = min(Nnew);              %remove only the most negative branch,
+        removed = [removed; traits(w)]; %others may survive once it's gone
+        traits(w) = [];
+        Nnew = Nnc(traits,C1,C2,sigma1,sigma2,x0,sigma,h,L);%find new densities
+    end
+    if isempty(removed), break; end
+    fitBack = arrayfun(@(z) fn(Nnew,z,traits), removed); %could a removed branch grow back?
+    [fbest,w] = max(fitBack);
+    if fbest <= 1e-6, break; end        %no (ignoring rounding-level twin cases)
+    traits = [traits; removed(w)];      %yes: put it back and re-solve
+    removed(w) = [];
+    Nnew = Nnc(traits,C1,C2,sigma1,sigma2,x0,sigma,h,L);
+end
+while any(Nnew<=0) %checks if any branches died
+    [~,w] = min(Nnew);              %remove only the most negative branch,
+    traits(w) = [];
+    Nnew = Nnc(traits,C1,C2,sigma1,sigma2,x0,sigma,h,L);%find new densities
+end
+end
 %% Invasion fitness
-f = @(x,y) r*(1-alpha(y,x,sigma,beta,gamma).*K(C1,C2,sigma1,sigma2,x0,x) ...
-    ./(alpha(0,0,sigma,beta,gamma).*K(C1,C2,sigma1,sigma2,x0,y)));
 
 %fitness for 2 residents
 function fit12 =fit12(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,y,x1,x2)
     fit12 = r*(1-(alpha(y,x1,sigma,beta,gamma).*N(x1,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,x2)+ ...
         alpha(y,x2,sigma,beta,gamma).*N(x2,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,x1))./K(C1,C2,sigma1,sigma2,x0,y));
 end
-f2 = @(x1,x2,y) fit12(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,y,x1,x2);
 
 % fitness for n residents
 function fitn=fitn(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,Nvec,y,traits)
@@ -160,8 +279,16 @@ function fitn=fitn(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,Nvec,y,traits)
     Ky = K(C1,C2,sigma1,sigma2,x0,y);
     fitn = r*(1-sum(A.*Nvec)./Ky);
 end
-fn = @(Nvec,y,traits) fitn(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,Nvec,y,traits);
-
+function fitn=fitnb(r,sigma,c,l,C1,C2,sigma1,sigma2,x0,Nvec,y,traits)
+A = alphab(y,traits,sigma,c,l);
+Ky = K(C1,C2,sigma1,sigma2,x0,y);
+fitn = r*(1-sum(A.*Nvec)./Ky);
+end
+function fitn=fitnc(r,sigma,h,L,C1,C2,sigma1,sigma2,x0,Nvec,y,traits)
+A = alphac(y,traits,sigma,h,L);
+Ky = K(C1,C2,sigma1,sigma2,x0,y);
+fitn = r*(1-sum(A.*Nvec)./Ky);
+end
 %produces a vector of the values of fyy*K(x) at each branch value
 function fityyn = fityyn(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,Nvec,traits)
     ddA = ddalpha(traits,traits.',sigma,beta,gamma);
@@ -187,8 +314,6 @@ function secgrad2 = secgrad2(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,x1,x2)
         alpha(0,0,sigma,beta,gamma).*N(x2,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,x1))./K(C1,C2,sigma1,sigma2,x0,x2).^2);
 end
 
-sx1 = @(x1,x2) secgrad1(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
-sx2 = @(x1,x2) secgrad2(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
 %Evolutionary singular strategies
 x1=x0;
 %x2=x0+sqrt(2*sigma1^2*sigma2^2*log(C1*sigma2^2/(C2*sigma1^2))/(sigma2^2-sigma1^2));
@@ -215,6 +340,29 @@ function sxn_fun = sxn_fun(X, r, sigma, beta, gamma, C1, C2, sigma1,sigma2, x0)
     sxn_fun  = r*(dKx - dA*Nn);        % = K .* s(x)
 end
 
+if alphchoice == 0
+    f = @(x,y) r*(1-alpha(y,x,sigma,beta,gamma).*K(C1,C2,sigma1,sigma2,x0,x) ...
+        ./(alpha(0,0,sigma,beta,gamma).*K(C1,C2,sigma1,sigma2,x0,y)));
+    N1 = @(x) K(C1,C2,sigma1,sigma2,x0,x)/alpha(0,0,sigma,beta,gamma); %1 resident equilibrium
+    Nfun = @(x,xb) N(x,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,xb);
+    f2 = @(x1,x2,y) fit12(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,y,x1,x2);
+    fn = @(Nvec,y,traits) fitn(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,Nvec,y,traits);
+    sx1 = @(x1,x2) secgrad1(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
+    sx2 = @(x1,x2) secgrad2(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,x1,x2);
+elseif alphchoice ==1
+    f = @(x,y) r*(1-alphab(y,x,sigmab,c,l).*K(C1,C2,sigma1,sigma2,x0,x) ...
+        ./(alphab(0,0,sigmab,c,l).*K(C1,C2,sigma1,sigma2,x0,y)));
+    N1 = @(x) K(C1,C2,sigma1,sigma2,x0,x)/alphab(0,0,sigmab,c,l); %1 resident equilibrium
+    fn = @(Nvec,y,traits) fitnb(r,sigmab,c,l,C1,C2,sigma1,sigma2,x0,Nvec,y,traits);
+    u0=roots(chebfun(alphabfun,[1e-6 10]))%range between which there is facilitation
+    u1=roots(chebfun(dalphabfun,u0.'))%point where the facilitation is a minimum
+elseif alphchoice ==2
+    f = @(x,y) r*(1-alphac(y,x,sigmac,h,L).*K(C1,C2,sigma1,sigma2,x0,x) ...
+        ./(alphac(0,0,sigmac,h,L).*K(C1,C2,sigma1,sigma2,x0,y)));
+    N1 = @(x) K(C1,C2,sigma1,sigma2,x0,x)/alphac(0,0,sigmac,h,L); %1 resident equilibrium
+    fn = @(Nvec,y,traits) fitnc(r,sigmac,h,L,C1,C2,sigma1,sigma2,x0,Nvec,y,traits);
+    u1=roots(chebfun(dalphacfun,[1e-6 10]))%point where the facilitation is an interior minimum
+end
 %% Numerical Simulation (up to 2 branches)
 
 %{
@@ -447,7 +595,6 @@ box on
 %% Numerical Simulation (up to n branches)
 %
 numberofrealisations = 1; % number of sample paths
-T = 1e9; % end time for simulation
 % matrix to hold trait values at each timestep, for each realisation for
 % each branch
 traitHistories = cell(numberofrealisations,1);%starts  with 1 for 1 branch
@@ -551,8 +698,16 @@ for i = 1:numberofrealisations %Run numberofrealisations simulations
         y = x+m*(2*rand-1);
         if fn(Nlist,y,traits)>0
             traits = [traits;y];
-            Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
-            [Nnew,traits]=Npos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,fn);
+            if alphchoice == 0
+                Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma);%find new densities
+                [Nnew,traits]=Npos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,beta,gamma,fn);
+            elseif alphchoice ==1
+                Nnew = Nnb(traits,C1,C2,sigma1,sigma2,x0,sigmab,c,l);%find new densities
+                [Nnew,traits]=Nbpos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigmab,c,l,fn);
+            elseif alphchoice ==2
+                Nnew = Nnc(traits,C1,C2,sigma1,sigma2,x0,sigmac,h,L);%find new densities
+                [Nnew,traits]=Ncpos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigmac,h,L,fn);
+            end
             branch = numel(traits);
             if branch > size(xplot,2) %only add a column if needed, don't wipe an existing one
                 xplot(:,branch)=nan;
@@ -641,7 +796,26 @@ xlim([0 T]);
 grid on;
 axis square;
 
+figure;
+hold on;
+for i=1:numberofrealisations
+    X = traitHistories{i}; Nh = densityHistories{i}; t = timeHistories{i};
+    totalN = nan(size(t));
+    for j = 1:size(X,1)
+        keep = ~isnan(X(j,:));
+        if isnan(t(j)) || ~any(keep), continue, end
+        [xc,Nc] = mergeClose(X(j,keep),Nh(j,keep),tol);
+        totalN(j)=sum(Nc);
+    end
+    plot(t,totalN,'LineWidth',2)
+end
+xlabel('Time');
+ylabel('Total population density');
+grid on;
+axis square;
+
 %show value of s(x) and final derivative of each branch
+%{
 keep=~isnan(X(end,:));
 finalx=X(end,keep);
 finalN=Nh(end,keep);
@@ -661,6 +835,7 @@ sx = @(X) sxn_fun(X, r, sigma, beta, gamma, C1, C2, sigma1,sigma2, x0);
 S=fsolve(sx,finalx,opts)
 secgradn(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)
 fityyn(r,sigma,beta,gamma,C1,C2,sigma1,sigma2,x0,finalN,finalx)
+%}
 %}
 %% N/K by xi
 %{
@@ -704,51 +879,29 @@ xlabel("Final trait values of each branch (x_i)","Interpreter","tex");
 ylabel("Effective density (N_{eff}(x_i, t))","Interpreter","tex");
 %}
 %% histogram for branch separation
-%{
+%
 allsep=[];
-allsep3=[];
-allsep6=[];
-allsep9=[];
-allsep12=[];
-allsep15=[];
 for i=1:numberofrealisations
     traitHistory = traitHistories{i};
-    %{
-    sep3=diff(sort(traitHistory(2,~isnan(traitHistory(2,:)))));
-    sep6=diff(sort(traitHistory(3,~isnan(traitHistory(3,:)))));
-    sep9=diff(sort(traitHistory(4,~isnan(traitHistory(4,:)))));
-    sep12=diff(sort(traitHistory(5,~isnan(traitHistory(5,:)))));
-    sep15=diff(sort(traitHistory(6,~isnan(traitHistory(6,:)))));
-    %}
-    %sep = diff(sort(traitHistory(end,~isnan(traitHistory(end,:)))));
-    %allsep=[allsep,sep(sep>0.01)];
-    allsep3=[allsep3,sep3(sep3>0.01)];
-    allsep6=[allsep6,sep6(sep6>0.01)];
-    allsep9=[allsep9,sep9(sep9>0.01)];
-    allsep12=[allsep12,sep12(sep12>0.01)];
-    allsep15=[allsep15,sep15(sep15>0.01)];
+    keep=~isnan(traitHistory(end,:));
+    finalx=traitHistory(end,keep);%final trait values
+    sep = diff(sort(finalx));
+    allsep = [allsep,sep];
 end
 figure;
-tiledlayout(5,1)
-hmin = min([allsep3 allsep6 allsep9 allsep12 allsep15]);
-hmax = max([allsep3 allsep6 allsep9 allsep12 allsep15]);
-%histogram(allsep,"BinWidth",0.001);
-nexttile
-histogram(allsep3,"BinWidth",0.05);
-xlim([hmin hmax]);
-nexttile
-%hold on;
-histogram(allsep6,"BinWidth",0.05);
-xlim([hmin hmax]);
-nexttile
-histogram(allsep9,"BinWidth",0.05);
-xlim([hmin hmax]);
-nexttile
-histogram(allsep12,"BinWidth",0.05);
-xlim([hmin hmax]);
-nexttile
-histogram(allsep15,"BinWidth",0.05);
-xlim([hmin hmax]);
+histogram(allsep,"BinWidth",0.01);
+if alphchoice == 0
+    xline(sigma/sqrt(gamma),'--','α=0');
+    xline(sigma*sqrt(1/gamma+2),'r--',"α<0, α'=0");
+elseif alphchoice ==1
+    xline(u0(1),'--','α=0');
+    xline(u0(2),'--','α=0');
+    xline(u1(1),'r--',"α'=0 (min)");
+elseif alphchoice ==2
+    xline(u1(1),'r--',"α'=0 (min)");
+end
+xlabel("Branch separation")
+ylabel("Number")
 
 %}
 %% ODE N sim (very slow)

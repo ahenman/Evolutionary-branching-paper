@@ -61,20 +61,20 @@ end
 %% Parameters
 C1 = 1;
 C2 = 0;
-rho=0.5;
-%i: rho=1.5
+rho=0.7;
+%i: rho=1.8
 %ii: rho=1.75
-%iii: rho=2
+%iii: rho=1.8
 %iv: rho=0.7
-%v: rho=0.5
+%v: rho=0.7
 sigma = 0.5*sqrt(rho);
 sigma1 = 0.5;
-sigma2 = 0;
+sigma2 = 0.5;%placeholder, with C2=0 this does nothing
 x0 = 1.5;
-gamma=0.6;
-%i: gamma=0.1
+gamma=0.2;
+%i: gamma=0.2
 %ii: gamma=0.4
-%iii: gamma=0.75
+%iii: gamma=0.6
 %iv: gamma=0.2
 %v: gamma=0.6
 r=0.5;
@@ -207,14 +207,14 @@ end
 %% Numerical Simulation (up to n branches)
 %
 numberofrealisations = 1; % number of sample paths
-T = 1e8; % end time for simulation
+T = 2e7; % end time for simulation
 % matrix to hold trait values at each timestep, for each realisation for
 % each branch
 traitHistories = cell(numberofrealisations,1);%starts  with 1 for 1 branch
 densityHistories = cell(numberofrealisations,1);
 timeHistories = cell(numberofrealisations,1);
 ws = warning('off','MATLAB:nearlySingularMatrix');%to stop flooding command window
-numberofpoints = min(T,1e3);%5;%
+numberofpoints = min(T,1e4);%5;%
 stride = max(1,floor((T+1)/numberofpoints)); %plot at most ~50000 time points
 numberofrows = floor(T/stride) + 1;
 for i = 1:numberofrealisations %Run numberofrealisations simulations
@@ -252,7 +252,7 @@ for i = 1:numberofrealisations %Run numberofrealisations simulations
             Nlist = Nnew;
         end
         time=time+1;%update timestep
-        if mod(time,500000)==0, fprintf('\n %.3f',100*time/T); end %progress every 5000 steps
+        if mod(time,T/100)==0, fprintf('\n %.3f',100*time/T); end %progress every 5000 steps
         %update matrices (reduces points being stored)
         if mod(time,stride)==0
             j=j+1;
