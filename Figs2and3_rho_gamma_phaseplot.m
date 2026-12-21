@@ -264,15 +264,15 @@ colormap([0.9,0.9,0.9;0.6 0.9 0.4; 1 0.9 0.5;0.4 0.8 0.1; 0.7 0.8 0.8])%grey no 
 %Plot points for Figure 3
 %
 plot(0.2,1.8,'.',"MarkerSize",20,"Color",C(6,:));
-text(0.2,1.8,'i','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
+text(0.2,1.8,'A','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
 plot(0.4,1.75,'.',"MarkerSize",20,"Color",C(2,:));
-text(0.4,1.75,'ii','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
+text(0.4,1.75,'B','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
 plot(0.6,1.8,'.',"MarkerSize",20,"Color",C(4,:));
-text(0.6,1.8,'iii','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
+text(0.6,1.8,'C','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
 plot(0.2,0.7,'.',"MarkerSize",20,"Color",C(7,:));
-text(0.2,0.7,'iv','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
+text(0.2,0.7,'D','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
 plot(0.6,0.7,'.',"MarkerSize",20,"Color",C(5,:));
-text(0.6,0.7,'v','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
+text(0.6,0.7,'E','FontSize',25,'HorizontalAlignment','right','VerticalAlignment','bottom');
 %}
 yline(1,'--')
 xlabel("\textsf{Strength of facilitation } ($\gamma$)",'Interpreter','latex');

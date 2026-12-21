@@ -17,8 +17,8 @@ C = orderedcolors("gem12");
 %% parameters
 C1 = 1;
 C2 = 0;
-sigma1 = 0.5; %For case I
-%sigma1 = 0.3; %For case II and III
+%sigma1 = 0.5; %For case I
+sigma1 = 0.3; %For case II and III
 sigma2 = 0.15;
 x0 = 1.5;
 sigma = 0.5; 
@@ -294,18 +294,18 @@ hold on;
 for i=1:numberofrealisations
     h=stairs(timeplot(:,i),xplot(:,i),'Color',C(mod(i,7)+1,:));
     k=stairs(timeplot(:,i),xbplot(:,i),'Color',C(mod(i,7)+1,:));
-    set(h,'Linewidth',3);
-    set(k,'Linewidth',3);
+    set(h,'Linewidth',5);
+    set(k,'Linewidth',5);
 end
 hold on;
 %plots singular strategies
 hx1=yline(x0,'--',LineWidth=2);
 legend(Location="east")
 legend(hx1,sprintf('x* = x_0'))
-xlabel('Time');
+xlabel('Mutation steps');
 ylabel('Trait value');
 %axis([0 T 0 max(x0+1,xinitial)]);
-set(gca,'linewidth',1.5);
+set(gca,'FontSize',30);
 grid on;
 pbaspect([3 1 1]);
 box on;

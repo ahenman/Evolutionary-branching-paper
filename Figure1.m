@@ -15,12 +15,12 @@ set(0,'defaultAxesLineWidth',1.5);
 C = orderedcolors("gem12");
 
 %% parameters
-C1 = 1;%2.5;
-C2 = 0;%2;
-sigma1 = 0.55;%0.5;%sqrt(0.5/(1+2gamma))
-sigma2 = 0.15;%0.35;%
+C1 = 1;
+C2 = 0;
+sigma1 = 0.55;
+sigma2 = 0.15;
 x0 = 1.5;
-sigma = 0.5; %0.25;%width
+sigma = 0.5; %width
 beta0 = 0;   %symmetric
 gamma = 0.5;
 r=0.5;
@@ -172,8 +172,8 @@ f2 = @(x1,x2,y) fit12(r,sigma,beta0,gamma,C1,C2,sigma1,sigma2,x0,y,x1,x2);
 
 %
 numberofrealisations = 5;%12; % number of sample paths
-T = 500;%1000 % end time for simulation
-m=0.02;%0.01
+T = 500; % end time for simulation
+m = 0.02;
 xinitial = 0.5;%1 %initial resident trait value
 % matrix to hold trait value at each timestep, for each realisation
 xplot = zeros(T+1,numberofrealisations);
@@ -281,7 +281,7 @@ hold on;
 hx1=yline(x0,'--',LineWidth=2);
 legend(Location="southeast")
 legend(hx1,sprintf('x* = x_0'))
-xlabel('Time');
+xlabel('Mutation steps');
 ylabel('Trait value');
 axis([0 T 0 max(x0+1,xinitial)]);
 set(gca,'linewidth',1.5);

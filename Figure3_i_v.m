@@ -71,7 +71,7 @@ sigma = 0.5*sqrt(rho);
 sigma1 = 0.5;
 sigma2 = 0.5;%placeholder, with C2=0 this does nothing
 x0 = 1.5;
-gamma=0.2;
+gamma=0.6;
 %i: gamma=0.2
 %ii: gamma=0.4
 %iii: gamma=0.6
@@ -207,7 +207,7 @@ end
 %% Numerical Simulation (up to n branches)
 %
 numberofrealisations = 1; % number of sample paths
-T = 2e7; % end time for simulation
+T = 1e8; % end time for simulation
 % matrix to hold trait values at each timestep, for each realisation for
 % each branch
 traitHistories = cell(numberofrealisations,1);%starts  with 1 for 1 branch
@@ -241,14 +241,29 @@ for i = 1:numberofrealisations %Run numberofrealisations simulations
         x=traits(k);
         y = x+m*(2*rand-1);
         if fn(Nlist,y,traits)>0
-            traits = [traits;y];
-            Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,gamma);%find new densities
-            [Nnew,traits]=Npos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,gamma,fn);
-            branch = numel(traits);
-            if branch > size(xplot,2) %only add a column if needed, don't wipe an existing one
-                xplot(:,branch)=nan;
-                Nplot(:,branch)=nan;
+            %
+            swappedtrait = traits;
+            swappedtrait(k) = y; %replaces x with y
+            Nswapped = Nn(swappedtrait,C1,C2,sigma1,sigma2,x0,sigma,gamma);
+            %find what actually survives if y replaces x
+            [Nswapped,swappedtrait]=Npos(Nswapped,swappedtrait,C1,C2,sigma1,sigma2,x0,sigma,gamma,fn);
+            if fn(Nswapped,x,swappedtrait)>0 %if x has +ve f when mutant is resident
+                %we have mutual invasibility, add y to list of branches
+            %}
+                traits = [traits;y];
+                Nnew = Nn(traits,C1,C2,sigma1,sigma2,x0,sigma,gamma);%find new densities
+                [Nnew,traits]=Npos(Nnew,traits,C1,C2,sigma1,sigma2,x0,sigma,gamma,fn);
+                branch = numel(traits);
+                if branch > size(xplot,2) %only add a column if needed, don't wipe an existing one
+                    xplot(:,branch)=nan;
+                    Nplot(:,branch)=nan;
+                end
+            %
+            else %not mutual invasibility
+                traits = swappedtrait;%y replaces x
+                Nnew=Nswapped;
             end
+            %}
             Nlist = Nnew;
         end
         time=time+1;%update timestep
@@ -312,7 +327,7 @@ cb.Label.String = "log_{10}(Density)";
 hx1=yline(x0,'--',LineWidth=2);
 %legend(Location="northwest")
 %legend(hx1,sprintf('x* = x_0'))
-xlabel('Time');
+xlabel('Mutation steps');
 ylabel('Trait value');
 xlim([0 T]);
 grid on;
